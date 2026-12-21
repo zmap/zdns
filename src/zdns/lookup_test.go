@@ -288,6 +288,20 @@ func TestParseAnswer(t *testing.T) {
 	res = ParseAnswer(rr)
 	verifyAnswer(t, res, rr, "ns1.example.com.")
 
+	// PTR record
+	rr = &dns.PTR{
+		Hdr: dns.RR_Header{
+			Name:     "1.2.0.192.in-addr.arpa",
+			Rrtype:   dns.TypePTR,
+			Class:    dns.ClassINET,
+			Ttl:      3600,
+			Rdlength: 0,
+		},
+		Ptr: "www.example.com.",
+	}
+	res = ParseAnswer(rr)
+	verifyAnswer(t, res, rr, "www.example.com.")
+
 	// SPF
 	rr = &dns.SPF{
 		Hdr: dns.RR_Header{
