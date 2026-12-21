@@ -216,6 +216,17 @@ func TestLookupSingleNS(t *testing.T) {
 		Regexp:      "!^.*$!sip:number@example.com!",
 		Replacement: ".",
 	}
+	// PTR record
+	ptr := &dns.PTR{
+		Hdr: dns.RR_Header{
+			Name:     "1.2.0.192.in-addr.arpa.",
+			Rrtype:   dns.TypePTR,
+			Class:    dns.ClassINET,
+			Ttl:      3600,
+			Rdlength: 0,
+		},
+		Ptr: "www.example.com.",
+	}
 
 	axfrRecords[hostPort1] = []dns.RR{
 		ipv4,
@@ -224,6 +235,7 @@ func TestLookupSingleNS(t *testing.T) {
 		ns,
 		spf,
 		naptr,
+		ptr,
 	}
 
 	expectedServersMap := make(map[string][]any)
