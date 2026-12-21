@@ -216,6 +216,17 @@ func TestLookupSingleNS(t *testing.T) {
 		Regexp:      "!^.*$!sip:number@example.com!",
 		Replacement: ".",
 	}
+	// PTR record
+	ptr := &dns.PTR{
+		Hdr: dns.RR_Header{
+			Name:     "1.2.0.192.in-addr.arpa.",
+			Rrtype:   dns.TypePTR,
+			Class:    dns.ClassINET,
+			Ttl:      3600,
+			Rdlength: 0,
+		},
+		Ptr: "www.example.com.",
+	}
 
 	axfrRecords[hostPort1] = []dns.RR{
 		ipv4,
@@ -224,6 +235,7 @@ func TestLookupSingleNS(t *testing.T) {
 		ns,
 		spf,
 		naptr,
+		ptr,
 	}
 
 	expectedServersMap := make(map[string][]any)
@@ -234,7 +246,18 @@ func TestLookupSingleNS(t *testing.T) {
 
 	res, _, status, _ := axfrMod.Lookup(context.Background(), resolver, "example.com", nil)
 	assert.Equal(t, status, zdns.StatusNoError)
-	verifyResult(t, res.(AXFRResult).Servers, expectedServersMap)
+	servers := res.(AXFRResult).Servers
+	verifyResult(t, servers, expectedServersMap)
+
+	// Check the PTR against literal values, since the expected records above are built with the same parser under test
+	records := servers[0].Records
+	ptrAnswer, ok := records[len(records)-1].(zdns.Answer)
+	assert.Assert(t, ok)
+	assert.Equal(t, ptrAnswer.Type, "PTR")
+	assert.Equal(t, ptrAnswer.Class, "IN")
+	assert.Equal(t, ptrAnswer.Name, "1.2.0.192.in-addr.arpa")
+	assert.Equal(t, ptrAnswer.Answer, "www.example.com.")
+	assert.Equal(t, ptrAnswer.TTL, uint32(3600))
 }
 
 // For some reason if two name servers have different records,
