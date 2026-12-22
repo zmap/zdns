@@ -241,22 +241,22 @@ func TestParseAnswer(t *testing.T) {
 	}
 	verifyAnswer(t, answer.Answer, rr, "")
 	if answer.Order != 100 {
-		t.Errorf("Unxpected order. Expected %v, got %v", 100, answer.Order)
+		t.Errorf("Unexpected order. Expected %v, got %v", 100, answer.Order)
 	}
 	if answer.Preference != 10 {
-		t.Errorf("Unxpected preference. Expected %v, got %v", 10, answer.Preference)
+		t.Errorf("Unexpected preference. Expected %v, got %v", 10, answer.Preference)
 	}
 	if answer.Flags != "u" {
-		t.Errorf("Unxpected flags. Expected %v, got %v", "u", answer.Flags)
+		t.Errorf("Unexpected flags. Expected %v, got %v", "u", answer.Flags)
 	}
 	if answer.Service != "sip+E2U" {
-		t.Errorf("Unxpected service. Expected %v, got %v", "sip+E2U", answer.Service)
+		t.Errorf("Unexpected service. Expected %v, got %v", "sip+E2U", answer.Service)
 	}
 	if answer.Regexp != "!^.*$!sip:number@example.com!" {
-		t.Errorf("Unxpected regexp. Expected %v, got %v", "!^.*$!sip:number@example.com!", answer.Regexp)
+		t.Errorf("Unexpected regexp. Expected %v, got %v", "!^.*$!sip:number@example.com!", answer.Regexp)
 	}
 	if answer.Replacement != "." {
-		t.Errorf("Unxpected replacement. Expected %v, got %v", ".", answer.Replacement)
+		t.Errorf("Unexpected replacement. Expected %v, got %v", ".", answer.Replacement)
 	}
 
 	// MX record
@@ -519,22 +519,22 @@ func verifyAnswer(t *testing.T, answer any, original dns.RR, expectedAnswer any)
 	}
 
 	if ans.Name != original.Header().Name {
-		t.Errorf("Unxpected name. Expected %v, got %v", original.Header().Name, ans.Name)
+		t.Errorf("Unexpected name. Expected %v, got %v", original.Header().Name, ans.Name)
 	}
 	if ans.RrType != original.Header().Rrtype {
-		t.Errorf("Unxpected RR type. Expected %v, got %v", original.Header().Rrtype, ans.RrType)
+		t.Errorf("Unexpected RR type. Expected %v, got %v", original.Header().Rrtype, ans.RrType)
 	}
 	if ans.Type != dns.TypeToString[original.Header().Rrtype] {
-		t.Errorf("Unxpected RR type (string). Expected %v, got %v", dns.TypeToString[original.Header().Rrtype], ans.Type)
+		t.Errorf("Unexpected RR type (string). Expected %v, got %v", dns.TypeToString[original.Header().Rrtype], ans.Type)
 	}
 	if ans.RrClass != original.Header().Class {
-		t.Errorf("Unxpected RR class. Expected %v, got %v", original.Header().Class, ans.RrClass)
+		t.Errorf("Unexpected RR class. Expected %v, got %v", original.Header().Class, ans.RrClass)
 	}
 	if ans.Class != dns.ClassToString[original.Header().Class] {
-		t.Errorf("Unxpected RR class (string). Expected %v, got %v", dns.TypeToString[original.Header().Class], ans.Class)
+		t.Errorf("Unexpected RR class (string). Expected %v, got %v", dns.TypeToString[original.Header().Class], ans.Class)
 	}
 	if ans.Answer != expectedAnswer {
-		t.Errorf("Unxpected answer. Expected %v, got %v", expectedAnswer, ans.Answer)
+		t.Errorf("Unexpected answer. Expected %v, got %v", expectedAnswer, ans.Answer)
 	}
 }
 
