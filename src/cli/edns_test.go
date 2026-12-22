@@ -20,33 +20,42 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zmap/dns"
 
 	"github.com/zmap/zdns/v2/src/zdns"
 )
 
-// TestExtendedDNSError checks that an Extended DNS Error (RFC 8914) in a response reaches the JSON output. It uses a
-// local server since public resolvers don't include an EDE in every SERVFAIL response.
+// edeResponse is a response from Google Public DNS to an A query for dnssec-failed.org, captured 2026-12-22 from
+// https://dns.google/dns-query. The query ID is 0.
+const edeResponse = "\x00\x00\x81\x82\x00\x01\x00\x00\x00\x00\x00\x01" + // header: SERVFAIL, 1 question, 1 additional
+	"\x0ddnssec-failed\x03org\x00\x00\x01\x00\x01" + // question: dnssec-failed.org IN A
+	"\x00\x00\x29\x02\x00\x00\x00\x00\x00\x00\x33" + // OPT record: UDP size 512, 51 bytes of options
+	"\x00\x0f\x00\x2f\x00\x09" + // option 15 (EDE), 47 bytes, info code 9 (DNSKEY Missing)
+	"No DNSKEY matches DS RRs of dnssec-failed.org"
+
+// TestExtendedDNSError checks that an Extended DNS Error (RFC 8914) in a response reaches the JSON output. It replays
+// a captured response since public resolvers don't include an EDE in every SERVFAIL response. Replaying raw bytes also
+// means the response isn't encoded by the same DNS library that ZDNS decodes it with.
 func TestExtendedDNSError(t *testing.T) {
-	const extraText = "No DNSKEY matches DS RRs of dnssec-failed.org"
-	handler := dns.HandlerFunc(func(w dns.ResponseWriter, req *dns.Msg) {
-		resp := new(dns.Msg)
-		resp.SetRcode(req, dns.RcodeServerFailure)
-		resp.RecursionAvailable = true
-		resp.SetEdns0(1232, false)
-		opt := resp.IsEdns0()
-		opt.Option = append(opt.Option, &dns.EDNS0_EDE{InfoCode: dns.ExtendedErrorCodeDNSKEYMissing, ExtraText: extraText})
-		assert.NoError(t, w.WriteMsg(resp))
-	})
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
 	require.NoError(t, err)
-	ready := make(chan struct{})
-	server := &dns.Server{PacketConn: conn, Handler: handler, NotifyStartedFunc: func() { close(ready) }}
-	go func() { assert.NoError(t, server.ActivateAndServe()) }()
-	<-ready
-	t.Cleanup(func() { require.NoError(t, server.Shutdown()) })
+	t.Cleanup(func() { conn.Close() })
+	go func() {
+		query := make([]byte, 512)
+		for {
+			n, addr, readErr := conn.ReadFrom(query)
+			if readErr != nil {
+				return // the test closed the connection
+			}
+			if n < 2 {
+				continue
+			}
+			resp := []byte(edeResponse)
+			copy(resp, query[:2]) // the response must have the query's ID
+			_, _ = conn.WriteTo(resp, addr)
+		}
+	}()
 
 	nses, err := convertNameServerStringToNameServer(conn.LocalAddr().String(), zdns.IPv4Only, false, false)
 	require.NoError(t, err)
@@ -87,6 +96,7 @@ func TestExtendedDNSError(t *testing.T) {
 	res := result.Results["A"]
 	require.Equal(t, "SERVFAIL", res.Status)
 	require.Len(t, res.Data.Additionals, 1)
-	require.JSONEq(t, `[{"info_code": 9, "error_text": "DNSKEY Missing", "extra_text": "`+extraText+`"}]`,
+	require.JSONEq(t,
+		`[{"info_code": 9, "error_text": "DNSKEY Missing", "extra_text": "No DNSKEY matches DS RRs of dnssec-failed.org"}]`,
 		string(res.Data.Additionals[0].EDE))
 }
