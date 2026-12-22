@@ -22,6 +22,7 @@ import (
 	"sync"
 
 	log "github.com/sirupsen/logrus"
+	"github.com/zmap/dns"
 
 	"github.com/zmap/zdns/v2/src/internal/util"
 )
@@ -67,6 +68,18 @@ func isZoneClass(field string) bool {
 	return false
 }
 
+// startsRecord reports whether fields begin with [TTL] [CLASS] TYPE.
+func startsRecord(fields []string) bool {
+	for i := 0; i < len(fields) && i < 3; i++ {
+		if isZoneClass(fields[i]) || isZoneTTL(fields[i]) {
+			continue
+		}
+		_, ok := dns.StringToType[strings.ToUpper(fields[i])]
+		return ok
+	}
+	return false
+}
+
 // parseZoneLine parses a zone file record and returns domains to query.
 func (h *ZoneFileInputHandler) parseZoneLine(line string) []string {
 	// A leading blank means the owner name is omitted and inherited
@@ -82,6 +95,11 @@ func (h *ZoneFileInputHandler) parseZoneLine(line string) []string {
 	fields := strings.Fields(line)
 	if len(fields) < 2 || (!omittedName && len(fields) < 3) {
 		return nil
+	}
+
+	// Tolerate indented records that do include an owner name.
+	if omittedName && !startsRecord(fields) && startsRecord(fields[1:]) {
+		omittedName = false
 	}
 
 	domains := make([]string, 0, 2)

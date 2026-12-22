@@ -35,6 +35,12 @@ func TestParseZoneLine(t *testing.T) {
 		{" 3600 IN MX 10 mail.example.com.", []string{"mail.example.com"}},
 		{" IN NS ns1.example.com.", []string{"ns1.example.com"}},
 		{" NS ns1.example.com.", []string{"ns1.example.com"}},
+		// An indented record may still include its owner name.
+		{"  example.com. 3600 IN NS ns1.example.com.", []string{"example.com", "ns1.example.com"}},
+		{"\texample.com. NS ns1.example.com.", []string{"example.com", "ns1.example.com"}},
+		// Continuation lines of a multi-line record are not records.
+		{"    2024010101 ; serial", []string{}},
+		{"    ns1.example.com. admin.example.com. (", []string{}},
 		// Directives are not records.
 		{"$TTL 3600", nil},
 		{"$ORIGIN example.com.", nil},
