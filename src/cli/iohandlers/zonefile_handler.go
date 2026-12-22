@@ -38,53 +38,82 @@ func NewZoneFileInputHandler(filepath string, includeTargets bool) *ZoneFileInpu
 	}
 }
 
+// isZoneTTL reports whether field is a master-file TTL: a number of
+// seconds, optionally with unit suffixes (e.g. 3600, 1h, 1d12h).
+func isZoneTTL(field string) bool {
+	if field == "" {
+		return false
+	}
+	digits := false
+	for _, r := range field {
+		switch {
+		case r >= '0' && r <= '9':
+			digits = true
+		case digits && strings.ContainsRune("smhdwSMHDW", r):
+			digits = false
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// isZoneClass reports whether field is a DNS class mnemonic.
+func isZoneClass(field string) bool {
+	switch strings.ToUpper(field) {
+	case "IN", "INET", "CH", "HS":
+		return true
+	}
+	return false
+}
+
 // parseZoneLine parses a zone file record and returns domains to query.
 func (h *ZoneFileInputHandler) parseZoneLine(line string) []string {
+	// A leading blank means the owner name is omitted and inherited
+	// from the previous record (RFC 1035 section 5.1), so the first
+	// field is the TTL, class, or type rather than a name to query.
+	omittedName := strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")
 	line = strings.TrimSpace(line)
 
-	if line == "" || strings.HasPrefix(line, ";") {
+	if line == "" || strings.HasPrefix(line, ";") || strings.HasPrefix(line, "$") {
 		return nil
 	}
 
 	fields := strings.Fields(line)
-	if len(fields) < 3 {
+	if len(fields) < 2 || (!omittedName && len(fields) < 3) {
 		return nil
 	}
 
 	domains := make([]string, 0, 2)
-
-	name := strings.ToLower(fields[0])
-	name = strings.TrimSuffix(name, ".")
-	if name != "" {
-		domains = append(domains, name)
+	rest := fields
+	if !omittedName {
+		name := strings.TrimSuffix(strings.ToLower(fields[0]), ".")
+		if name != "" {
+			domains = append(domains, name)
+		}
+		rest = fields[1:]
 	}
 	if !h.includeTargets {
 		return domains
 	}
-	// Find the record type by skipping TTL (numeric) and CLASS (IN)
-	// Standard format: NAME TTL CLASS TYPE RDATA
+	// Find the record type by skipping the optional TTL and CLASS
+	// fields, which may appear in either order:
+	// NAME [TTL] [CLASS] TYPE RDATA
 	typeIndex := -1
-	for i := 1; i < len(fields) && i < 4; i++ {
-		upperField := strings.ToUpper(fields[i])
-		// Skip CLASS field (IN only)
-		if upperField == "IN" || upperField == "INET" {
+	for i := 0; i < len(rest) && i < 3; i++ {
+		if isZoneClass(rest[i]) || isZoneTTL(rest[i]) {
 			continue
 		}
-		// Skip TTL field (numeric)
-		isNumeric := true
-		for _, r := range upperField {
-			if r < '0' || r > '9' {
-				isNumeric = false
-				break
-			}
-		}
-		if !isNumeric {
-			typeIndex = i
-			break
-		}
+		typeIndex = i
+		break
 	}
+	if typeIndex == -1 {
+		return domains
+	}
+	// Rebase onto fields so the target extraction below is unchanged.
+	typeIndex += len(fields) - len(rest)
 
-	if typeIndex == -1 || typeIndex >= len(fields)-1 {
+	if typeIndex >= len(fields)-1 {
 		return domains
 	}
 
