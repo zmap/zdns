@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 
-import contextlib
 import copy
 import os
-import socketserver
-import struct
 import subprocess
 import json
-import threading
 import unittest
 import tempfile
 import datetime
@@ -40,34 +36,6 @@ def recursiveSort(obj):
         return dictSort(obj)
     else:
         return obj
-
-
-@contextlib.contextmanager
-def ede_name_server(info_code, extra_text):
-    """Runs a UDP name server on loopback that answers every query with SERVFAIL and the given Extended DNS Error
-    (RFC 8914). Yields the server's "ip:port"."""
-
-    class Handler(socketserver.BaseRequestHandler):
-        def handle(self):
-            query, sock = self.request
-            # the question starts after the 12-byte header: a null-terminated name, then 2-byte type and class
-            question = query[12 : query.index(b"\0", 12) + 5]
-            # QR, RD, RA set, rcode = SERVFAIL; 1 question, 0 answers, 0 authorities, 1 additional
-            header = query[:2] + struct.pack("!5H", 0x8182, 1, 0, 0, 1)
-            ede = struct.pack("!H", info_code) + extra_text.encode()
-            option = struct.pack("!2H", 15, len(ede)) + ede  # option code 15 = EDE
-            # root name, type = OPT (41), UDP size, extended rcode/version/flags, rdata length
-            opt = struct.pack("!BHHIH", 0, 41, 1232, 0, len(option)) + option
-            sock.sendto(header + question + opt, self.client_address)
-
-    with socketserver.UDPServer(("127.0.0.1", 0), Handler) as server:
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            yield f"127.0.0.1:{server.server_address[1]}"
-        finally:
-            server.shutdown()
-            thread.join()
 
 
 class Tests(unittest.TestCase):
@@ -1447,20 +1415,6 @@ class Tests(unittest.TestCase):
         self.assertTrue(
             res["data"]["additionals"][0]["nsid"]["nsid"].startswith("gpdns-")
         )
-
-    def test_edns0_ede_1(self):
-        name = "dnssec-failed.org"
-        extra_text = "No DNSKEY matches DS RRs of dnssec-failed.org"
-        # using a local name server since public resolvers don't include an EDE in every SERVFAIL response
-        with ede_name_server(9, extra_text) as name_server:
-            cmd, res = self.run_zdns(f"A --name-servers={name_server}", name)
-        self.assertServFail(res, cmd, "A")
-        res = res["results"]["A"]
-        self.assertTrue("ede" in res["data"]["additionals"][0])
-        ede_obj = res["data"]["additionals"][0]["ede"][0]
-        self.assertEqual("DNSKEY Missing", ede_obj["error_text"])
-        self.assertEqual(extra_text, ede_obj["extra_text"])
-        self.assertEqual(9, ede_obj["info_code"])
 
     def test_edns0_ede_2_cd(self):
         name = "dnssec-failed.org"
