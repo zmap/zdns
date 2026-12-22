@@ -53,12 +53,6 @@
                         "weight": 0
                     },
                     {
-                        "answer": "www.zonetransfer.me.",
-                        "class": "IN",
-                        "name": "14.105.196.5.IN-ADDR.ARPA.zonetransfer.me",
-                        "type": "PTR"
-                    },
-                    {
                         "class": "IN",
                         "hostname": "asfdbbox.zonetransfer.me.",
                         "name": "asfdbauthdns.zonetransfer.me",
