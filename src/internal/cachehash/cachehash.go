@@ -23,7 +23,7 @@ import (
 
 // CacheHash is an LRU cache implemented with a hash map and a doubly linked list. The list stores key-value pairs
 // in the order they were accessed, with the most recently accessed key-value pair at the front of the list.
-// This allows for O(1) insertions, deletions, and lookups and ensures the most recently accesssed elements are
+// This allows for O(1) insertions, deletions, and lookups and ensures the most recently accessed elements are
 // persisted in the cache.
 type CacheHash struct {
 	sync.Mutex

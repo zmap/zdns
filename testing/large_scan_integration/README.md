@@ -15,7 +15,7 @@ b.subdomain1.subdomain0.zdns-testing.com -> "0.1.0.2", "0.1.0.3"
 gjh.subdomain1.subdomain0.zdns-testing.com -> "0.1.39.14", "0.1.39.15"
 ```
 
-1. These two subdomains (`subdomain1.subdomain0` and `subdomain0`) have unique nameservers compared to eachother and to 
+1. These two subdomains (`subdomain1.subdomain0` and `subdomain0`) have unique nameservers compared to each other and to 
 `zdns-testing.com`
 2. NS records were set up to point from `zdns-testing.com` -> `subdomain0.zdns-testing.com` and
 `subdomain0.zdns-testing.com` -> `subdomain1.subdomain0.zdns-testing.com`.
