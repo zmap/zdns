@@ -72,3 +72,31 @@ func TestIsStringValidDomainName(t *testing.T) {
 		})
 	}
 }
+
+func TestSplitHostPort(t *testing.T) {
+	t.Run("valid", func(t *testing.T) {
+		ip, port, err := SplitHostPort("1.1.1.1:5353")
+		require.NoError(t, err)
+		require.Equal(t, "1.1.1.1", ip.String())
+		require.Equal(t, 5353, port)
+	})
+	t.Run("valid IPv6", func(t *testing.T) {
+		ip, port, err := SplitHostPort("[2606:4700:4700::1111]:65535")
+		require.NoError(t, err)
+		require.Equal(t, "2606:4700:4700::1111", ip.String())
+		require.Equal(t, 65535, port)
+	})
+	for _, in := range []string{"one.one.one.one:53", "1.1.1.556:53"} {
+		t.Run("host is not an IP: "+in, func(t *testing.T) {
+			ip, _, err := SplitHostPort(in)
+			require.Error(t, err)
+			require.Nil(t, ip)
+		})
+	}
+	for _, in := range []string{"1.1.1.1:65536", "1.1.1.1:70000", "1.1.1.1:-1", "1.1.1.1:abc", "1.1.1.1:"} {
+		t.Run("invalid port: "+in, func(t *testing.T) {
+			_, _, err := SplitHostPort(in)
+			require.Error(t, err)
+		})
+	}
+}

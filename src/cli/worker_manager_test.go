@@ -86,6 +86,12 @@ func TestConvertNameServerStringToNameServer(t *testing.T) {
 		_, err := convertNameServerStringToNameServer("1.1.1.556", zdns.IPv4OrIPv6, false, false)
 		require.Error(t, err)
 	})
+	t.Run("Out of range port", func(t *testing.T) {
+		for _, ns := range []string{"1.1.1.1:65536", "1.1.1.1:70000", "[2606:4700:4700::1111]:70000", "1.1.1.1:-1"} {
+			nses, err := convertNameServerStringToNameServer(ns, zdns.IPv4OrIPv6, false, false)
+			require.Error(t, err, "name server %q should be rejected, got %v", ns, nses)
+		}
+	})
 }
 
 func containsExpectedNameServerStrings(t *testing.T, actualNSes []zdns.NameServer, expectedNameServers []string) {
