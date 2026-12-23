@@ -15,12 +15,14 @@ package zdns
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"math/rand"
 	"net"
+	"net/http/httptest"
 	"reflect"
 	"regexp"
 	"slices"
@@ -2258,6 +2260,131 @@ func TestTCPConnNotPoisonedOnTimeout(t *testing.T) {
 	require.Equal(t, StatusNoError, statuses[1], "query 2 (even): expected success, not poisoned by query 1 timeout")
 	require.Equal(t, StatusTimeout, statuses[2], "query 3 (odd): expected timeout")
 	require.Equal(t, StatusNoError, statuses[3], "query 4 (even): expected success, not poisoned by query 3 timeout")
+}
+
+// startUnreliableDoTServer starts a DoT server on a random port and counts the connections to it.
+func startUnreliableDoTServer(t *testing.T) (NameServer, *atomic.Int32) {
+	t.Helper()
+	certServer := httptest.NewTLSServer(nil) // only used for its certificate
+	defer certServer.Close()
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: certServer.TLS.Certificates})
+	require.NoError(t, err)
+	t.Cleanup(func() { ln.Close() })
+
+	var connCount atomic.Int32
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			connCount.Add(1)
+			go serveUnreliableDoTConn(&dns.Conn{Conn: conn})
+		}
+	}()
+	addr := ln.Addr().(*net.TCPAddr)
+	return NameServer{IP: addr.IP, Port: uint16(addr.Port)}, &connCount
+}
+
+// serveUnreliableDoTConn sends the reply to a query for a slow name only when the next query arrives. It sends it twice,
+// so that there is more than one late reply.
+func serveUnreliableDoTConn(conn *dns.Conn) {
+	defer conn.Close()
+	var lateResps []*dns.Msg
+	for {
+		req, err := conn.ReadMsg()
+		if err != nil {
+			return
+		}
+		for _, lateResp := range lateResps {
+			conn.WriteMsg(lateResp)
+		}
+		lateResps = nil
+		name := req.Question[0].Name
+		resp := mockAnswerA(req, mockExampleAnswer).SetReply(req)
+		switch {
+		case strings.HasPrefix(name, "slow"):
+			lateResps = []*dns.Msg{resp, resp}
+		case name == "malformed.example.":
+			conn.Write([]byte("not a DNS message"))
+		case name == "close.example.":
+			return
+		case name == "reset.example.":
+			tcpConn := conn.Conn.(*tls.Conn).NetConn().(*net.TCPConn)
+			tcpConn.SetLinger(0)
+			tcpConn.Close()
+			return
+		default:
+			conn.WriteMsg(resp)
+		}
+	}
+}
+
+// TestDoTConnReuseAfterError verifies that a late reply is only used by a retry of the query that timed out, and that a
+// broken DoT connection is replaced.
+func TestDoTConnReuseAfterError(t *testing.T) {
+	ns, connCount := startUnreliableDoTServer(t)
+
+	config := NewResolverConfig()
+	config.DNSOverTLS = true
+	config.NetworkTimeout = 30 * time.Second
+	config.Timeout = 30 * time.Second
+	config.Retries = 0
+	config.IPVersionMode = IPv4Only
+	config.LocalAddrsV4 = []net.IP{net.ParseIP("127.0.0.1")}
+	config.ExternalNameServersV4 = []NameServer{ns}
+
+	resolver, err := InitResolver(config)
+	require.NoError(t, err)
+	defer resolver.Close()
+
+	qType := dns.TypeA
+	lookup := func(name string, expectedStatus Status, expectedConns int32) {
+		t.Helper()
+		ctx := context.Background()
+		if expectedStatus == StatusTimeout {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
+			defer cancel()
+		}
+		q := Question{Name: name, Type: qType, Class: dns.ClassINET}
+		res, _, status, _ := resolver.ExternalLookup(ctx, &q, &ns)
+		assert.Equal(t, expectedStatus, status, "status of %s", name)
+		if status == StatusNoError {
+			assert.Equal(t, name, res.Answers[0].(Answer).Name, "%s got the answer to another query", name)
+		}
+		assert.Equal(t, expectedConns, connCount.Load(), "connections after %s", name)
+	}
+
+	lookup("a.example", StatusNoError, 1)
+	lookup("slow1.example", StatusTimeout, 1)
+	lookup("slow1.example", StatusNoError, 1) // the retry uses the late reply
+	lookup("b.example", StatusNoError, 1)
+
+	// another type or client subnet is another query
+	resolver.SetClientSubnet(&dns.EDNS0_SUBNET{Code: dns.EDNS0SUBNET, Family: 1, SourceNetmask: 24, Address: net.IP{192, 0, 2, 0}})
+	lookup("slow2.example", StatusTimeout, 1)
+	qType = dns.TypeAAAA
+	lookup("slow2.example", StatusTimeout, 1)
+	resolver.SetClientSubnet(&dns.EDNS0_SUBNET{Code: dns.EDNS0SUBNET, Family: 1, SourceNetmask: 24, Address: net.IP{198, 51, 100, 0}})
+	lookup("slow2.example", StatusTimeout, 1)
+	qType = dns.TypeA
+	lookup("c.example", StatusNoError, 1)
+
+	// messages that can't be packed or unpacked leave the connection usable
+	lookup(strings.Repeat("a", 64)+".example", StatusError, 1)
+	lookup("malformed.example", StatusError, 1)
+	lookup("d.example", StatusNoError, 1)
+
+	lookup("close.example", StatusError, 1)
+	lookup("e.example", StatusNoError, 2)
+	lookup("reset.example", StatusError, 2)
+	lookup("f.example", StatusNoError, 3)
+
+	// let the next write fail
+	require.NoError(t, resolver.connInfoIPv4Loopback.tlsConn.Conn.(interface{ CloseWrite() error }).CloseWrite())
+	lookup("g.example", StatusError, 3)
+	lookup("g.example", StatusNoError, 4)
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
