@@ -15,6 +15,7 @@
 package util
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -36,6 +37,10 @@ func TestIsStringValidDomainName(t *testing.T) {
 		{"subdomain.example.com", true},
 		{"subdomain1.subdomain0.zdns-testing.com", true},
 		{"subdomain4.subdomain3.subdomain2.subdomain1.zdns-testing.com", true},
+		{"example.xn--p1ai", true},      // Punycode TLD (.рф)
+		{"xn--e1afmkfd.xn--p1ai", true}, // Punycode label and TLD
+		{"example.com.", true},          // Fully-qualified name with trailing dot
+		{"example.xn--p1ai.", true},     // Punycode TLD with trailing dot
 
 		// Invalid domain names
 		{"example", false},      // No TLD
@@ -55,7 +60,13 @@ func TestIsStringValidDomainName(t *testing.T) {
 		{"example..com", false}, // Double dot
 		{"example.c", false},    // Single letter TLD
 		{"example.helloThisTLDIsOverThe63CharacterLimithelloThisTLDIsOverThe63Char", false}, // TLD too long, max 63 chars
-		{"exa$mple.com", false}, // Invalid character
+		{"exa$mple.com", false},                       // Invalid character
+		{"example.xn--", false},                       // Empty punycode TLD
+		{"example.1com", false},                       // TLD starting with a digit
+		{"example." + strings.Repeat("a", 64), false}, // TLD over 63 chars
+		// Each label is within 63 chars, but the whole name exceeds 253.
+		{strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." +
+			strings.Repeat("c", 63) + "." + strings.Repeat("d", 63) + ".com", false},
 		{"a-very-long-domain-name-that-exceeds-the-maximum-length-of-253-characters-because-it-is-designed-to-" +
 			"test-the-upper-boundary-conditions-of-domain-name-validation-functionality-in-golang." +
 			"example.com", false}, // Domain too long, max domain name length is 253 characters
