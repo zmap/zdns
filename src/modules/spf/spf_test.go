@@ -154,3 +154,44 @@ func TestLookup_DoTxtLookup_NoTXT(t *testing.T) {
 	assert.Equal(t, zdns.StatusNoAnswer, status)
 	assert.Equal(t, res.(Result).Spf, "")
 }
+
+// A TXT record whose version merely starts with "v=spf1" (e.g. "v=spf10")
+// is not an SPF record and must not shadow the real one.
+func TestLookup_DoTxtLookup_Spf10NotSpf(t *testing.T) {
+	resolver := InitTest(t)
+	mockResults["google.com"] = &zdns.SingleQueryResult{
+		Answers: []any{
+			zdns.Answer{Name: "google.com", Answer: "v=spf10 mx -all"},
+			zdns.Answer{Name: "google.com", Answer: "v=spf1 mx include:_spf.google.com -all"}},
+	}
+	spfModule := SpfLookupModule{}
+	err := spfModule.CLIInit(&cli.CLIConf{}, &zdns.ResolverConfig{LookupClient: MockLookup{}})
+	assert.NilError(t, err)
+	res, _, status, _ := spfModule.Lookup(context.Background(), resolver, "google.com", nil)
+	assert.Equal(t, zdns.StatusNoError, status)
+	assert.Equal(t, res.(Result).Spf, "v=spf1 mx include:_spf.google.com -all")
+}
+
+// The version must be followed by whitespace or end the record, so
+// "v=spf1-all" is not an SPF record, while a bare "v=spf1" is.
+func TestLookup_DoTxtLookup_VersionBoundary(t *testing.T) {
+	resolver := InitTest(t)
+	mockResults["google.com"] = &zdns.SingleQueryResult{
+		Answers: []any{
+			zdns.Answer{Name: "google.com", Answer: "v=spf1-all"}},
+	}
+	spfModule := SpfLookupModule{}
+	err := spfModule.CLIInit(&cli.CLIConf{}, &zdns.ResolverConfig{LookupClient: MockLookup{}})
+	assert.NilError(t, err)
+	res, _, status, _ := spfModule.Lookup(context.Background(), resolver, "google.com", nil)
+	assert.Equal(t, zdns.StatusNoRecord, status)
+	assert.Equal(t, res.(Result).Spf, "")
+
+	mockResults["google.com"] = &zdns.SingleQueryResult{
+		Answers: []any{
+			zdns.Answer{Name: "google.com", Answer: "v=spf1"}},
+	}
+	res, _, status, _ = spfModule.Lookup(context.Background(), resolver, "google.com", nil)
+	assert.Equal(t, zdns.StatusNoError, status)
+	assert.Equal(t, res.(Result).Spf, "v=spf1")
+}
