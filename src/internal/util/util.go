@@ -19,6 +19,7 @@ import (
 	"net"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/pkg/errors"
 )
@@ -51,9 +52,17 @@ func SplitHostPort(inaddr string) (net.IP, int, error) {
 	return ip, portInt, nil
 }
 
+// The final label is a TLD: either alphabetic or a punycode A-label
+// (xn--...), which contains hyphens and may contain digits. A single
+// trailing dot (fully-qualified form) is allowed.
+var domainRegex = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)\.?$`)
+
 // IsStringValidDomainName checks if the given string is a valid domain name using regex
 func IsStringValidDomainName(domain string) bool {
-	var domainRegex = regexp.MustCompile(`^(?i)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$`)
+	// A domain name is at most 253 characters, not counting a trailing dot.
+	if len(strings.TrimSuffix(domain, ".")) > 253 {
+		return false
+	}
 	return domainRegex.MatchString(domain)
 }
 
