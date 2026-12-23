@@ -40,15 +40,15 @@ func SplitHostPort(inaddr string) (net.IP, int, error) {
 
 	ip := net.ParseIP(host)
 	if ip == nil {
-		return nil, 0, errors.Wrap(err, "invalid IP address")
+		return nil, 0, errors.Errorf("invalid IP address: %s", host)
 	}
 
-	portInt, err := strconv.Atoi(port)
+	portInt, err := strconv.ParseUint(port, 10, 16)
 	if err != nil {
 		return nil, 0, errors.Wrap(err, InvalidPortErrorMsg)
 	}
 
-	return ip, portInt, nil
+	return ip, int(portInt), nil
 }
 
 // IsStringValidDomainName checks if the given string is a valid domain name using regex
