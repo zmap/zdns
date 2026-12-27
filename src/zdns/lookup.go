@@ -1067,7 +1067,12 @@ func doDoTLookup(ctx context.Context, connInfo *ConnectionInfo, q Question, name
 		return nil, nil, StatusTimeout, errors.New("context expired")
 	}
 	m := makeWireQuery(q, recursive, ednsOptions, dnssec, checkingDisabled, authenticatedData, useEDNS)
-	m.Id = 12345
+	// only a retry may use a late reply, so another question or client subnet gets a new ID
+	if query := fmt.Sprint(q, ednsOptions); query != connInfo.tlsQuery {
+		connInfo.tlsQuery = query
+		connInfo.tlsQueryID++
+	}
+	m.Id = connInfo.tlsQueryID
 
 	// if tlsConn is nil or if this is a new nameserver, create a new connection
 	var isConnNew bool
@@ -1115,11 +1120,28 @@ func doDoTLookup(ctx context.Context, connInfo *ConnectionInfo, q Question, name
 	}
 	err := connInfo.tlsConn.WriteMsg(m)
 	if err != nil {
-		return nil, nil, "", errors.Wrap(err, "could not write query over DoT to server")
+		// a query that can't be packed leaves the connection usable
+		if _, ok := err.(*dns.Error); !ok {
+			connInfo.tlsConn.Close()
+			connInfo.tlsConn = nil
+		}
+		return nil, nil, StatusError, errors.Wrap(err, "could not write query over DoT to server")
 	}
 	responseMsg, err := connInfo.tlsConn.ReadMsg()
+	for err == nil && responseMsg.Id != m.Id {
+		// late reply to an earlier query that timed out
+		responseMsg, err = connInfo.tlsConn.ReadMsg()
+	}
 	if err != nil {
-		return nil, nil, StatusError, errors.Wrap(err, "could not unpack DNS message from DoT server")
+		status := StatusError
+		if nerr, ok := err.(net.Error); ok && nerr.Timeout() {
+			status = StatusTimeout
+		} else if responseMsg == nil {
+			// a reply that can't be unpacked leaves the connection usable, any other error doesn't
+			connInfo.tlsConn.Close()
+			connInfo.tlsConn = nil
+		}
+		return nil, nil, status, errors.Wrap(err, "could not unpack DNS message from DoT server")
 	}
 	res := SingleQueryResult{
 		Resolver:    connInfo.tlsConn.Conn.RemoteAddr().String(),

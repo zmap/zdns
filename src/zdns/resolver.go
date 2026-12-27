@@ -279,6 +279,8 @@ type ConnectionInfo struct {
 	tcpConn      *dns.Conn            // for socket re-use with TCP
 	httpsClient  *http.Client         // for DoH
 	tlsConn      *dns.Conn            // for DoT
+	tlsQuery     string               // for DoT, last query sent
+	tlsQueryID   uint16               // for DoT, message ID of the last query
 	tlsHandshake *tls.ServerHandshake // for DoT, used to print TLS handshake to user
 	localAddr    net.IP
 	dialer       Dialer // opens new connections to name servers
