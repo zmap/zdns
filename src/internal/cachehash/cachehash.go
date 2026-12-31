@@ -83,6 +83,10 @@ func (c *CacheHash) Upsert(k any, v any) (didExist, didEject bool) {
 		c.l.MoveToFront(e)
 		return true, didEject
 	}
+	if c.maxLen <= 0 {
+		// a zero-capacity cache stores nothing
+		return false, false
+	}
 	if c.len >= c.maxLen {
 		// cache is full, remove oldest key-value pair
 		didEject = true
