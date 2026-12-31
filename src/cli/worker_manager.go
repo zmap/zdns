@@ -939,7 +939,8 @@ func convertNameServerStringToNameServer(inaddr string, mode zdns.IPVersionMode,
 	port = 0
 	if len(domainAndPort) == 2 {
 		// domain name with port (one.one.one.one:53)
-		parsedPort, err := strconv.ParseUint(domainAndPort[1], 10, 16)
+		var parsedPort uint64
+		parsedPort, err = strconv.ParseUint(domainAndPort[1], 10, 16)
 		if err != nil {
 			return nil, fmt.Errorf("invalid port: %s", inaddr)
 		}
