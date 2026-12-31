@@ -179,3 +179,44 @@ func TestGetNoMove(t *testing.T) {
 	assert.Equal(t, "key2", k, "First key should still be key2 post GetNoMove")
 	assert.Equal(t, "value2", v, "First value should be value2")
 }
+
+func TestZeroCapacityCacheStoresNothing(t *testing.T) {
+	for _, maxLen := range []int{0, -1} {
+		ch := new(CacheHash)
+		ch.Init(maxLen)
+		didExist, didEject := ch.Upsert("key1", "value1")
+		assert.False(t, didExist, "maxLen %d: nothing can already exist", maxLen)
+		assert.False(t, didEject, "maxLen %d: nothing was ejected", maxLen)
+		assert.Equal(t, 0, ch.Len(), "maxLen %d: cache must stay empty", maxLen)
+		_, found := ch.Get("key1")
+		assert.False(t, found, "maxLen %d: key must not be stored", maxLen)
+	}
+}
+
+func TestShardedCacheCapacitySumsToMaxLen(t *testing.T) {
+	// The recursive cache uses 4096 shards; sizes that are not a multiple of
+	// the shard count (including the 10000 default) must not lose the
+	// remainder, and a size below the shard count must still be honored.
+	for _, maxLen := range []int{0, 100, 5000, 10000} {
+		c := new(ShardedCacheHash)
+		c.Init(maxLen, 4096)
+		total := 0
+		for i := range c.shards {
+			total += c.shards[i].maxLen
+		}
+		assert.Equal(t, maxLen, total, "shard capacities must sum to maxLen")
+	}
+}
+
+func TestShardedCacheRespectsSmallMaxLen(t *testing.T) {
+	c := new(ShardedCacheHash)
+	c.Init(10, 4096)
+	for i := 0; i < 1000; i++ {
+		c.Add(fmt.Sprintf("key%d", i), "value")
+	}
+	total := 0
+	for i := range c.shards {
+		total += c.shards[i].Len()
+	}
+	assert.LessOrEqual(t, total, 10, "cache must not exceed its configured size")
+}

@@ -27,9 +27,17 @@ type ShardedCacheHash struct {
 func (c *ShardedCacheHash) Init(maxLen int, shards int) {
 	c.shardsLen = shards
 	shardLen := maxLen / shards
+	// Distribute the remainder so the shards' capacities sum to maxLen
+	// instead of truncating it away (e.g. 10000 over 4096 shards would
+	// otherwise hold only 8192 entries).
+	remainder := maxLen % shards
 	c.shards = make([]CacheHash, shards)
 	for i := 0; i < shards; i++ {
-		c.shards[i].Init(shardLen)
+		size := shardLen
+		if i < remainder {
+			size++
+		}
+		c.shards[i].Init(size)
 	}
 }
 
