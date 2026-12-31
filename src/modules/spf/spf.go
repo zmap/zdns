@@ -24,7 +24,9 @@ import (
 	"github.com/zmap/zdns/v2/src/zdns"
 )
 
-const spfPrefixRegexp = "(?i)^v=spf1"
+// Per RFC 7208, the version is followed by whitespace-separated terms or
+// ends the record, so e.g. "v=spf10 ..." is not an SPF record.
+const spfPrefixRegexp = "(?i)^v=spf1($|[\\x09\\x20])"
 
 // result to be returned by scan of host
 type Result struct {
