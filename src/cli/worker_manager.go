@@ -576,7 +576,7 @@ func Run(gc CLIConf) {
 	outChan := make(chan string)                       // lookup workers write to outChan, output handler reads from outChan
 	metaChan := make(chan routineMetadata, gc.Threads) // lookup workers write to metaChan, metadata is collected at end of scan
 	statusChan := make(chan zdns.Status)               // lookup workers write to status chan after each lookup, status handler reads from statusChan
-	statusAbortChan := make(chan struct{})             // used by this thread to signal to the status handler that we've aborted
+	statusAbortChan := make(chan struct{}, 1)          // used to signal to the status handler that we've aborted. Buffered, since nothing reads it with --quiet
 
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
@@ -645,7 +645,6 @@ func Run(gc CLIConf) {
 	close(outChan)
 	close(metaChan)
 	close(statusChan)
-	close(statusAbortChan)
 	routineWG.Wait()
 	if gc.MetadataFilePath != "" {
 		// we're done processing data. aggregate all the data from individual routines
