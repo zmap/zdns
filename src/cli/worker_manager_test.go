@@ -15,10 +15,14 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -662,5 +666,68 @@ func requireNSIPs(t *testing.T, actual []zdns.NameServer, wantIPs []string, labe
 	for _, ip := range wantIPs {
 		_, ok := actualIPs[ip]
 		assert.True(t, ok, "%s: expected IP %s not found in actual list", label, ip)
+	}
+}
+
+// interruptingInput sends SIGINT to the test process and waits until Run reacts to it.
+type interruptingInput struct{}
+
+func (interruptingInput) FeedChannel(ctx context.Context, in chan<- string, wg *sync.WaitGroup) error {
+	defer wg.Done()
+	defer close(in)
+	if err := syscall.Kill(syscall.Getpid(), syscall.SIGINT); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
+}
+
+type discardOutput struct{}
+
+func (discardOutput) WriteResults(results <-chan string, wg *sync.WaitGroup) error {
+	defer wg.Done()
+	for range results {
+	}
+	return nil
+}
+
+// abortRecorder records whether the status handler was told about the abort.
+type abortRecorder struct {
+	called  bool
+	aborted bool
+}
+
+func (r *abortRecorder) LogPeriodicUpdates(statusChan <-chan zdns.Status, statusAbortChan <-chan struct{}, wg *sync.WaitGroup) error {
+	defer wg.Done()
+	r.called = true
+	select {
+	case _, r.aborted = <-statusAbortChan:
+	case <-time.After(5 * time.Second):
+	}
+	for range statusChan {
+	}
+	return nil
+}
+
+func TestRunInterrupted(t *testing.T) {
+	for _, quiet := range []bool{true, false} {
+		t.Run(fmt.Sprintf("quiet=%t", quiet), func(t *testing.T) {
+			status := &abortRecorder{}
+			gc := baseConf(t)
+			gc.ClassString = "INET"
+			gc.ResultVerbosity = "normal"
+			gc.Threads = 1
+			gc.QuietStatusUpdates = quiet
+			gc.InputHandler = interruptingInput{}
+			gc.OutputHandler = discardOutput{}
+			gc.StatusHandler = status
+
+			Run(gc)
+			// a panic in the signal goroutine would only show up after Run returned
+			time.Sleep(100 * time.Millisecond)
+
+			assert.Equal(t, !quiet, status.called)
+			assert.Equal(t, !quiet, status.aborted)
+		})
 	}
 }
