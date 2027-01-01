@@ -355,11 +355,11 @@ func populateIPTransportMode(gc *CLIConf, config *zdns.ResolverConfig) (*zdns.Re
 	var err error
 	var ipv4NSStrings, ipv6NSStrings []string
 	var nameServersSupportIPv4, nameServersSupportIPv6 bool
-	ipOnlyNSes := removeDomainsFromNameServersString(gc.NameServersString)
+	ipOnlyNSes := removeDomainsFromNameServersString(strings.Join(gc.NameServers, ","))
 	// User can provide name servers as either IPs, IP+Port, or domain name
 	// For the purposes of determining what IP mode the user's host supports, we'll only consider IPs or IP+Port
 	// Domains could have either A or AAAA and that tells us nothing about the host's IPv4/6 capabilities
-	if gc.NameServersString != "" && len(ipOnlyNSes) > 0 {
+	if len(ipOnlyNSes) > 0 {
 		// User provided name servers, so we can determine the IPVersionMode based on the provided name servers
 		nses, err = convertNameServerStringSliceToNameServers(ipOnlyNSes, zdns.IPv4OrIPv6, config.DNSOverTLS, config.DNSOverHTTPS)
 		if err != nil {
