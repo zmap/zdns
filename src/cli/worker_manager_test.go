@@ -402,6 +402,20 @@ func TestPopulateResolverConfig(t *testing.T) {
 				wantIPVersionMode: zdns.IPv4OrIPv6,
 				wantIterPref:      zdns.NoPreference,
 			},
+			{
+				name:              "IPv6-only nameservers from a file infer IPv6Only",
+				nameServers:       []string{ipv6NS, ipv6NS2},
+				nameServersString: "@/path/to/file",
+				wantIPVersionMode: zdns.IPv6Only,
+				wantIterPref:      zdns.PreferIPv6,
+			},
+			{
+				name:              "mixed nameservers with a space after the comma infer IPv4OrIPv6",
+				nameServers:       []string{ipv4NS, ipv6NS},
+				nameServersString: ipv4NS + ", " + ipv6NS,
+				wantIPVersionMode: zdns.IPv4OrIPv6,
+				wantIterPref:      zdns.NoPreference,
+			},
 		}
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
