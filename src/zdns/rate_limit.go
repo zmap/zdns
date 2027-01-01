@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/jellydator/ttlcache/v3"
@@ -82,10 +83,14 @@ func (l *PerIPPerNameNSRateLimiter) getReservations(ns NameServer) (perIPReserva
 	perIPReservation = &reservation{}
 	perNameReservation = &reservation{}
 	if len(ns.DomainName) > 0 {
-		perName := l.perNameRateLimitCache.Get(ns.DomainName)
-		if perName == nil {
-			perName = l.perNameRateLimitCache.Set(ns.DomainName, rate.NewLimiter(l.perNameRate, 1), rateLimitTTL)
-		}
+		// DNS names are case-insensitive and may carry a trailing dot;
+		// every spelling of a nameserver shares one limiter. GetOrSetFunc
+		// creates it atomically, so concurrent first uses cannot each
+		// reserve against a limiter of their own.
+		name := strings.TrimSuffix(strings.ToLower(ns.DomainName), ".")
+		perName, _ := l.perNameRateLimitCache.GetOrSetFunc(name, func() *rate.Limiter {
+			return rate.NewLimiter(l.perNameRate, 1)
+		})
 		perNameReservation.r = perName.Value().Reserve()
 	}
 	ip, err := netip.ParseAddr(ns.IP.String())
@@ -93,10 +98,9 @@ func (l *PerIPPerNameNSRateLimiter) getReservations(ns NameServer) (perIPReserva
 		err = fmt.Errorf("error parsing IP address %s: %w", ns.IP.String(), err)
 		return
 	}
-	perIP := l.perIPRateLimitCache.Get(ip)
-	if perIP == nil {
-		perIP = l.perIPRateLimitCache.Set(ip, rate.NewLimiter(l.perIPRate, 1), rateLimitTTL)
-	}
+	perIP, _ := l.perIPRateLimitCache.GetOrSetFunc(ip, func() *rate.Limiter {
+		return rate.NewLimiter(l.perIPRate, 1)
+	})
 	perIPReservation.r = perIP.Value().Reserve()
 	return
 
