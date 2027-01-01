@@ -17,6 +17,7 @@ package axfr
 import (
 	"context"
 	"net"
+	"strconv"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -94,7 +95,11 @@ func (axfrMod *AxfrLookupModule) doAXFR(transfer TransferInterface, name string,
 	}
 	m := new(dns.Msg)
 	m.SetAxfr(dotName(name))
-	if a, err := transfer.In(m, net.JoinHostPort(server.IP.String(), "53")); err != nil {
+	port := server.Port
+	if port == 0 {
+		port = zdns.DefaultDNSPort
+	}
+	if a, err := transfer.In(m, net.JoinHostPort(server.IP.String(), strconv.Itoa(int(port)))); err != nil {
 		retv.Status = zdns.StatusError
 		retv.Error = err.Error()
 		return retv

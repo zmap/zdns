@@ -18,6 +18,7 @@ import (
 	"context"
 	"net"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -323,6 +324,23 @@ func TestLookupTwoNS(t *testing.T) {
 	res, _, status, _ := axfrMod.Lookup(context.Background(), resolver, "example.com", nil)
 	assert.Equal(t, status, zdns.StatusNoError)
 	verifyResult(t, res.(AXFRResult).Servers, expectedServersMap)
+}
+
+// The transfer should use the port of the given name server, or 53 if it has none
+func TestNameServerPort(t *testing.T) {
+	ip := net.ParseIP("192.0.2.3")
+	for port, address := range map[uint16]string{0: "192.0.2.3:53", 53: "192.0.2.3:53", 5353: "192.0.2.3:5353"} {
+		t.Run(strconv.Itoa(int(port)), func(t *testing.T) {
+			axfrMod, resolver := InitTest()
+			axfrRecords[address] = []dns.RR{&dns.A{
+				Hdr: dns.RR_Header{Name: "example.com", Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 3600},
+				A:   net.ParseIP("192.0.2.1"),
+			}}
+			res, _, status, _ := axfrMod.Lookup(context.Background(), resolver, "example.com", &zdns.NameServer{IP: ip, Port: port})
+			assert.Equal(t, zdns.StatusNoError, status)
+			assert.Equal(t, 1, len(res.(AXFRResult).Servers[0].Records))
+		})
+	}
 }
 
 // Failure in transfer via the channel should return status ERROR
