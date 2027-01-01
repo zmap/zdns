@@ -158,6 +158,12 @@ func TestParseAnswer(t *testing.T) {
 	res = ParseAnswer(rr)
 	verifyAnswer(t, res, rr, "::ffff:192.0.2.1")
 
+	// Preserve mapped addresses and all 96 prefix bits of non-compatible addresses.
+	for _, ip := range []string{"::ffff:127.0.0.1", "::ffff:0.0.0.0", "::1:c000:201"} {
+		record := &dns.AAAA{Hdr: *rr.Header(), AAAA: net.ParseIP(ip)}
+		verifyAnswer(t, ParseAnswer(record), record, ip)
+	}
+
 	// IPv4-compatible IPv6 address as AAAA record
 	rr = &dns.AAAA{
 		Hdr: dns.RR_Header{

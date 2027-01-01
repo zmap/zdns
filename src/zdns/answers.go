@@ -688,13 +688,13 @@ func ParseAnswer(ans dns.RR) any {
 	case *dns.AAAA:
 		ip := cAns.AAAA.String()
 		// verify we really got full 16-byte address
-		if !cAns.AAAA.IsLoopback() && !cAns.AAAA.IsUnspecified() && len(cAns.AAAA) == net.IPv6len {
+		if len(cAns.AAAA) == net.IPv6len {
 			if cAns.AAAA.To4() != nil {
 				// we have a IPv4-mapped address, append prefix (#164)
 				ip = "::ffff:" + ip
-			} else {
+			} else if !cAns.AAAA.IsLoopback() && !cAns.AAAA.IsUnspecified() {
 				v4compat := true
-				for _, o := range cAns.AAAA[:11] {
+				for _, o := range cAns.AAAA[:12] {
 					if o != 0 {
 						v4compat = false
 						break
